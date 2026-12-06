@@ -14,7 +14,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function runRead(flags: Record<string, string>, result: unknown, cwd = tmpdir()) {
+async function runRead(
+  flags: Record<string, string>,
+  result: unknown,
+  cwd = tmpdir(),
+  json = false
+) {
   vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
   const printed: string[] = []
   vi.spyOn(console, 'log').mockImplementation((line: string) => printed.push(line))
@@ -30,7 +35,7 @@ async function runRead(flags: Record<string, string>, result: unknown, cwd = tmp
     flags: new Map(Object.entries(flags)),
     client,
     cwd,
-    json: false
+    json
   })
   return { printed: printed.join('\n'), calls }
 }
@@ -82,6 +87,50 @@ describe('Slack reads', () => {
     )
     expect(printed).toContain('[Orca: file F1: crash.log, 2 KB;')
     expect(printed).toContain('[Orca: file F2: trace.zip, 26.0 MB;')
+  })
+
+  it('lists each reaction name, count, and users, and puts that shape in json', async () => {
+    const messages = [
+      {
+        ref: SLACK_REF,
+        label: 'root',
+        author: 'Jinjing',
+        text: 'Ship it',
+        at: 0,
+        reactions: [
+          { name: '+1', count: 2, users: ['U1', 'U2'], url: 'https://emoji.test/+1.png' },
+          { name: 'eyes', count: 1 },
+          { name: '', count: 1 },
+          { count: 4 }
+        ]
+      },
+      { ref: 'slack:T1:C1:1.1', label: 'reply', author: 'Sam', text: 'No marks', at: 1000 }
+    ]
+    const { printed } = await runRead({ ref: SLACK_REF }, { messages })
+    expect(printed).toContain('[Orca: reaction +1, count 2, users U1 U2]')
+    expect(printed).toContain('[Orca: reaction eyes, count 1]')
+    expect(printed.includes('emoji.test')).toBe(false)
+
+    const json = await runRead({ ref: SLACK_REF }, { messages }, tmpdir(), true)
+    expect(JSON.parse(json.printed)).toEqual({
+      ok: true,
+      result: {
+        messages: [
+          {
+            ref: SLACK_REF,
+            label: 'root',
+            author: 'Jinjing',
+            text: 'Ship it',
+            at: 0,
+            reactions: [
+              { name: '+1', count: 2, users: ['U1', 'U2'] },
+              { name: 'eyes', count: 1 }
+            ]
+          },
+          { ref: 'slack:T1:C1:1.1', label: 'reply', author: 'Sam', text: 'No marks', at: 1000 }
+        ]
+      }
+    })
   })
 
   it('streams a downloaded attachment to disk with its ticket', async () => {

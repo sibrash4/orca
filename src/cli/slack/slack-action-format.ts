@@ -5,6 +5,7 @@ import type { SlackVerb } from './slack-action-args'
 
 type RefView = { ref: string; label: string }
 type MessageFile = { id: string; name: string; type?: string; size?: number }
+type MessageReaction = { name: string; count: number; users?: string[] }
 
 export type ActionResult = {
   target?: RefView
@@ -24,6 +25,8 @@ export type ActionResult = {
     at: number
     url?: string
     files?: MessageFile[]
+    // Slack's reactions: name and count, and users when the source lists who reacted.
+    reactions?: MessageReaction[]
   })[]
   // A file read with --download: where to stream it from, with the ticket that opens it.
   download?: MessageFile & { data?: string; url?: string; ticket?: string }
@@ -49,6 +52,69 @@ const findLine = (view: RefView) => {
 }
 
 const authorName = (name: string) => inlineUntrusted(name, 64) || 'someone'
+
+type ReactionFields = { name: unknown; count: unknown; users: unknown }
+
+function reactionFields(value: unknown): ReactionFields | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined
+  }
+  const fields = Object.fromEntries(Object.entries(value))
+  return { name: fields.name, count: fields.count, users: fields.users }
+}
+
+function reactionFrom(fields: ReactionFields): MessageReaction | undefined {
+  const { name, count, users: listed } = fields
+  if (typeof name !== 'string' || name.length === 0 || typeof count !== 'number') {
+    return undefined
+  }
+  if (!Number.isInteger(count) || count < 0) {
+    return undefined
+  }
+  const users = Array.isArray(listed)
+    ? listed.filter((user): user is string => typeof user === 'string' && user.length > 0)
+    : undefined
+  return users && users.length > 0 ? { name, count, users } : { name, count }
+}
+
+/** Slack's reaction list as a read shows it: name, count, and users when the source lists them. */
+function readMessageReactions(value: unknown): MessageReaction[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const reactions = value.flatMap((entry) => {
+    const fields = reactionFields(entry)
+    const reaction = fields ? reactionFrom(fields) : undefined
+    return reaction ? [reaction] : []
+  })
+  return reactions.length > 0 ? reactions : undefined
+}
+
+/** A read's messages, with each reaction reduced to name, count, and users. */
+export function withReadReactions(result: ActionResult): ActionResult {
+  if (!result.messages) {
+    return result
+  }
+  return {
+    ...result,
+    messages: result.messages.map(({ reactions: raw, ...message }) => {
+      const reactions = readMessageReactions(raw)
+      return reactions ? { ...message, reactions } : message
+    })
+  }
+}
+
+function reactionLines(reactions: MessageReaction[] | undefined): string[] {
+  return (reactions ?? []).map((reaction) => {
+    const name = inlineUntrusted(reaction.name, 64) || 'emoji'
+    const users = reaction.users?.flatMap((user) => {
+      const shown = inlineUntrusted(user, 64)
+      return shown ? [shown] : []
+    })
+    const who = users && users.length > 0 ? `, users ${users.join(' ')}` : ''
+    return `[Orca: reaction ${name}, count ${reaction.count}${who}]`
+  })
+}
 
 export function formatActionResult(verb: SlackVerb | 'attach', result: ActionResult): string {
   switch (verb) {
@@ -76,7 +142,8 @@ export function formatActionResult(verb: SlackVerb | 'attach', result: ActionRes
           ...(message.files ?? []).map(
             (file) =>
               `[Orca: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.id} saves it]`
-          )
+          ),
+          ...reactionLines(message.reactions)
         ].join('\n')
       )
       return [

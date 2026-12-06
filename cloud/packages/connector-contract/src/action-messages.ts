@@ -304,13 +304,23 @@ export const ConnectorMessageFileSchema = z.object({
   size: z.number().int().nonnegative().optional()
 })
 
+// Slack's `reactions` on a read message: the emoji name and how many, plus who reacted when the
+// source lists them. Other reaction fields (an image url) are not part of the read.
+const ConnectorMessageReactionSchema = z.object({
+  name: z.string().min(1).max(100),
+  count: z.number().int().nonnegative(),
+  users: z.array(z.string().min(1).max(CONNECTOR_LIMITS.maxBotIdLength)).max(5000).optional()
+})
+
 export const ConnectorReadMessageSchema = ConnectorRefViewSchema.extend({
   author: Label,
   text: z.string(),
   at: z.number().int().nonnegative(),
   // Its web link, where the source has one.
   url: z.string().url().optional(),
-  files: z.array(ConnectorMessageFileSchema).optional()
+  files: z.array(ConnectorMessageFileSchema).optional(),
+  // Left out when the message has none. `users` is left out when the source does not list who reacted.
+  reactions: z.array(ConnectorMessageReactionSchema).max(100).optional()
 })
 
 // A workspace the bot is in, as a place, with the places in it a rule names (Linear: its teams).

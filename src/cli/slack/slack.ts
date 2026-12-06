@@ -5,7 +5,12 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { localFile, newPostId, saveDownload, uploadArgs, uploadFile } from './slack-action-files'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { printResult } from '../output/command-result-output'
-import { formatActionResult, formatSaved, type ActionResult } from './slack-action-format'
+import {
+  formatActionResult,
+  formatSaved,
+  withReadReactions,
+  type ActionResult
+} from './slack-action-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { actionArgs, readMessageText, type SlackVerb } from './slack-action-args'
 import { slackReadRefusal } from './slack-read-refusal'
@@ -156,7 +161,8 @@ function act(verb: SlackVerb, refFlag: 'ref' | 'query'): CommandHandler {
     const shown = result.matches
       ? { ...result, matches: result.matches.filter((match) => isSlackRef(match.ref)) }
       : result
-    printResult({ ...answer, result: shown }, json, (value) => formatActionResult(verb, value))
+    const printed = verb === 'read' ? withReadReactions(shown) : shown
+    printResult({ ...answer, result: printed }, json, (value) => formatActionResult(verb, value))
   }
 }
 
