@@ -12,6 +12,8 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { decodeWindowsShellOutput } from '../../windows/windows-shell-output-decoding'
+import { PRECHECK_BOT_GRANT_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { issuePrecheckBotGrant, revokePrecheckBotGrant } from '../../bots/bot-precheck-grant'
 
 type AutomationPrecheckExecutionTarget =
   | {
@@ -124,9 +126,22 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
   }
 }
 
+/** The precheck's environment. A bot grant is set only for this child; a stale one inherited by the
+ *  host is removed so a non-bot precheck cannot present it. */
+function precheckChildEnv(grant: string | undefined): NodeJS.ProcessEnv {
+  const env = { ...process.env }
+  if (grant) {
+    env[PRECHECK_BOT_GRANT_ENV] = grant
+  } else {
+    delete env[PRECHECK_BOT_GRANT_ENV]
+  }
+  return env
+}
+
 function runLocalPrecheck(
   precheck: AutomationPrecheck,
-  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  grant: string | undefined
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   const timeoutMs = precheck.timeoutSeconds * 1000
@@ -140,7 +155,7 @@ function runLocalPrecheck(
     const child = spawn(precheck.command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
-      env: process.env,
+      env: precheckChildEnv(grant),
       shell: true,
       windowsHide: true
     })
@@ -282,9 +297,19 @@ async function runSshPrecheck(
 export async function runAutomationPrecheck(args: {
   precheck: AutomationPrecheck
   target: AutomationPrecheckExecutionTarget
+  /** The bot this local precheck acts as. An SSH precheck runs on another host, which cannot see it. */
+  botId?: string
 }): Promise<AutomationPrecheckResult> {
-  if (args.target.type === 'ssh') {
-    return await runSshPrecheck(args.precheck, args.target)
+  const grant =
+    args.botId && args.target.type === 'local' ? issuePrecheckBotGrant(args.botId) : undefined
+  try {
+    if (args.target.type === 'ssh') {
+      return await runSshPrecheck(args.precheck, args.target)
+    }
+    return await runLocalPrecheck(args.precheck, args.target, grant)
+  } finally {
+    if (grant) {
+      revokePrecheckBotGrant(grant)
+    }
   }
-  return await runLocalPrecheck(args.precheck, args.target)
 }

@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/connector-cloud-features'
 import type { ConnectorActErrorCode } from '../../../../shared/connector-action-contract'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfConnectorAct, connectorActAttribution } from './connector-act-bot'
 import {
   LOOK_AROUND_REFUSAL,
   lookAroundConnectorVerbAllowed,
@@ -20,8 +20,6 @@ import { chatPaneKey } from '../../../external-conversations/external-conversati
 import { defineMethod, type RpcContext } from '../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../bots/bot-request-asker'
-import { botTurnFor } from '../../../bots/bot-turn-for'
-import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
@@ -121,22 +119,26 @@ export function actFailure(
 
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */
 export async function actAsBot(
-  { sessionId, verb, ref, args }: z.infer<typeof ConnectorAct>,
+  { sessionId, precheckGrant, verb, ref, args }: z.infer<typeof ConnectorAct>,
   context: RpcContext,
   turn?: BotActingTurn
 ) {
   const { runtime } = context
-  const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+  const bot = botOfConnectorAct(runtime, sessionId, precheckGrant)
   if (!bot) {
     throw new ConnectorActError(
       'not_a_bot_session',
       "This isn't a bot's chat. Connector actions act as a bot: run them from a bot's chat or one of its automation runs."
     )
   }
-  if (runtime.lookAround.botOfTidyUp(sessionId)) {
+  if (sessionId && runtime.lookAround.botOfTidyUp(sessionId)) {
     throw new ConnectorActError('look_around_reads_only', REPLY_ONLY_REFUSAL)
   }
-  if (runtime.lookAround.botOfLook(sessionId) && !lookAroundConnectorVerbAllowed(verb, args)) {
+  if (
+    sessionId &&
+    runtime.lookAround.botOfLook(sessionId) &&
+    !lookAroundConnectorVerbAllowed(verb, args)
+  ) {
     throw new ConnectorActError('look_around_reads_only', LOOK_AROUND_REFUSAL)
   }
   const cloud = runtime.getConnectorCloud()
@@ -235,15 +237,9 @@ export async function actAsBot(
     )
   }
   const signal = context.signal ?? new AbortController().signal
-  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const { target, actsFor } = await connectorActAttribution(runtime, sessionId, context, turn)
   const conversation = target ? cloudConversation(target.key) : null
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target?.key) : ref
-  const actsFor = await botTurnFor(
-    runtime,
-    sessionId,
-    { verifiedSessionId: sessionCallerOf(context.orchestrationCaller)?.sessionId },
-    turn
-  )
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
   // Any other verb says only owner: the cloud believes a host's other answer over its own record.
   const turnFor =
@@ -273,9 +269,10 @@ export async function actAsBot(
     !staging &&
     !scheduled &&
     (verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && conversation !== null))
-  const refused = intoThread
-    ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
-    : () => {}
+  const refused =
+    intoThread && sessionId
+      ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
+      : () => {}
   const answer = await postConnectorAction(
     cloud,
     {
@@ -303,7 +300,7 @@ export async function actAsBot(
       botName: bot.name
     })
   }
-  if (verb === 'post' && !scheduled && answer.value.ok) {
+  if (verb === 'post' && !scheduled && answer.value.ok && sessionId) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)

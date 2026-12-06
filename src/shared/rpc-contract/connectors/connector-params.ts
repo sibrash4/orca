@@ -42,10 +42,12 @@ export const ConnectorReply = lazyZodSchema(() =>
   ])
 )
 
-/** A bot's shared verb in a source, from one of its chats; the cloud reads the ref, the host only who asks. */
+/** A bot's shared verb in a source, from one of its chats; the cloud reads the ref, the host only who asks.
+ *  A scheduled precheck has no chat yet: `precheckGrant` is the token this host minted for that bot. */
 export const ConnectorAct = lazyZodSchema(() =>
   z.object({
-    sessionId: z.string().min(1, 'Missing session id'),
+    sessionId: z.string().min(1).optional(),
+    precheckGrant: z.string().min(1).max(200).optional(),
     verb: z.enum([...CONNECTOR_ACTION_VERBS, 'capabilities', 'places', 'reply']),
     ref: z.string().min(1).max(2048).optional(),
     args: ConnectorActionArgs.default({})

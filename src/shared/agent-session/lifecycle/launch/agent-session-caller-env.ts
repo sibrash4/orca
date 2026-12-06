@@ -51,6 +51,10 @@ export const SHARED_TOOL_PROCESS_BOT_FIELD = 'orcaBot'
 /** A bot run's key to Orca's bot tool relay; the host names the calling bot by it, never by the session id. */
 export const BOT_TOOLS_TOKEN_ENV = 'ORCA_BOT_TOOLS_TOKEN'
 
+/** Set only on a bot automation's precheck. This host minted it and names that bot until the command
+ *  ends; it is not a chat, and a presented session id is never replaced by it. */
+export const PRECHECK_BOT_GRANT_ENV = 'ORCA_BOT_PRECHECK_GRANT'
+
 /** A non-bot session's key to the relay for its host's MCP servers; it names no bot. */
 export const MCP_TOKEN_ENV = 'ORCA_MCP_TOKEN'
 
@@ -78,7 +82,8 @@ export const CALLER_IDENTITY_ENV: readonly string[] = [
   ORCA_AGENT_SESSION_ID_ENV,
   'ORCA_TERMINAL_HANDLE',
   BOT_TOOLS_TOKEN_ENV,
-  MCP_TOKEN_ENV
+  MCP_TOKEN_ENV,
+  PRECHECK_BOT_GRANT_ENV
 ]
 
 export function readInjectedBotToken(
@@ -92,6 +97,13 @@ export function readInjectedAgentSessionId(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): string | undefined {
   const value = env[ORCA_AGENT_SESSION_ID_ENV]?.trim()
+  return value ? value : undefined
+}
+
+export function readPrecheckBotGrant(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string | undefined {
+  const value = env[PRECHECK_BOT_GRANT_ENV]?.trim()
   return value ? value : undefined
 }
 

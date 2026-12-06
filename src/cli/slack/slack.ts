@@ -1,5 +1,8 @@
 // `orca slack find|check|read|post|react|edit|delete|attach`: a bot's Slack verbs, as its own app, through its host and Orca Cloud.
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  readInjectedAgentSessionId,
+  readPrecheckBotGrant
+} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { localFile, newPostId, saveDownload, uploadArgs, uploadFile } from './slack-action-files'
@@ -64,18 +67,30 @@ type ActResponse =
   | { ok: true; result: ActionResult }
   | { ok: false; refusal: string; message: string; reason?: string; scope?: string }
 
-function sessionOf(): string {
+/** A chat's session, or the grant on a bot automation's precheck. A session wins, so a grant cannot
+ *  replace whoever the process already is. */
+function callerOf(): { sessionId: string } | { precheckGrant: string } {
   const sessionId = readInjectedAgentSessionId()
-  if (!sessionId) {
-    throw new RuntimeClientError('not_a_bot_session', HOST_REFUSALS.not_a_bot_session)
+  if (sessionId) {
+    return { sessionId }
   }
-  return sessionId
+  const precheckGrant = readPrecheckBotGrant()
+  if (precheckGrant) {
+    return { precheckGrant }
+  }
+  throw new RuntimeClientError('not_a_bot_session', HOST_REFUSALS.not_a_bot_session)
 }
 
 /** One connector.act call; a refusal, the host's or the cloud's, is thrown in words a bot acts on. */
 export async function callAct(
   client: HandlerContext['client'],
-  params: { sessionId: string; verb: string; ref?: string; args: ConnectorActionArgs }
+  params: {
+    sessionId?: string
+    precheckGrant?: string
+    verb: string
+    ref?: string
+    args: ConnectorActionArgs
+  }
 ) {
   const answer = await client
     .call<ActResponse>('connector.act', params, { timeoutMs: ACT_TIMEOUT_MS })
@@ -101,14 +116,14 @@ export async function callAct(
 /** attach: the place takes a slot for the file, its bytes go from disk straight to it, then the
  *  file is posted there with --text as its comment. Nothing shows until that last step. */
 const attach: CommandHandler = async ({ flags, client, json, cwd }) => {
-  const sessionId = sessionOf()
+  const caller = callerOf()
   const ref = getRequiredStringFlag(flags, 'ref')
   refuseOtherSource(ref)
   const file = await localFile(cwd, getRequiredStringFlag(flags, 'file'))
   const text = await readMessageText(flags, cwd, false)
   const stageId = newPostId()
   const staged = await callAct(client, {
-    sessionId,
+    ...caller,
     verb: 'attach',
     ref,
     args: { ...uploadArgs(file), postId: stageId }
@@ -123,7 +138,7 @@ const attach: CommandHandler = async ({ flags, client, json, cwd }) => {
   // Where the slot was taken: a name the cloud resolved then resolves the same now.
   const place = staged.result.target?.ref ?? ref
   const posted = await callAct(client, {
-    sessionId,
+    ...caller,
     verb: 'attach',
     ref: place,
     args: { files: [stageId], ...(text ? { text } : {}), postId: newPostId() }
@@ -133,11 +148,11 @@ const attach: CommandHandler = async ({ flags, client, json, cwd }) => {
 
 function act(verb: SlackVerb, refFlag: 'ref' | 'query'): CommandHandler {
   return async ({ flags, client, json, cwd }) => {
-    const sessionId = sessionOf()
+    const caller = callerOf()
     const ref = refOf(verb, flags, refFlag)
     refuseOtherSource(ref)
     const answer = await callAct(client, {
-      sessionId,
+      ...caller,
       verb,
       ...(ref ? { ref } : {}),
       args: await actionArgs(verb, flags, cwd)

@@ -272,11 +272,13 @@ export async function runAutomationRequestPrecheck(
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
+  const local = automation.executionTargetType !== 'ssh'
   return await runAutomationPrecheck({
     precheck: automation.precheck,
-    target:
-      automation.executionTargetType === 'ssh'
-        ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd }
+    // The run's bot, so `orca slack` in the precheck is that bot. SSH executes elsewhere.
+    ...(local && 'bot' in target ? { botId: target.bot.id } : {}),
+    target: local
+      ? { type: 'local', cwd: target.cwd }
+      : { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
   })
 }

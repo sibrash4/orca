@@ -226,6 +226,54 @@ describe('Slack read refusals', () => {
     )
   })
 
+  it('reads as the bot when a precheck grant is the only identity', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
+    vi.stubEnv('ORCA_BOT_PRECHECK_GRANT', 'grant-1')
+    const calls: unknown[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read handler only calls call.
+    const client = {
+      call: async (_method: string, params: unknown) => {
+        calls.push(params)
+        return { ok: true, result: { ok: true, result: { messages: [] } } }
+      }
+    } as unknown as Parameters<(typeof SLACK_HANDLERS)['slack read']>[0]['client']
+    await SLACK_HANDLERS['slack read']({
+      flags: new Map([['ref', SLACK_REF]]),
+      client,
+      cwd: tmpdir(),
+      json: false
+    })
+    expect(calls).toMatchObject([{ precheckGrant: 'grant-1', verb: 'read', ref: SLACK_REF }])
+    expect(calls[0]).not.toHaveProperty('sessionId')
+  })
+
+  it('keeps a chat session when a precheck grant is also set', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
+    vi.stubEnv('ORCA_BOT_PRECHECK_GRANT', 'grant-1')
+    const { calls } = await runRead({ ref: SLACK_REF }, { messages: [] })
+    expect(calls).toMatchObject([{ sessionId: 'session-1', verb: 'read', ref: SLACK_REF }])
+    expect(calls[0]).not.toHaveProperty('precheckGrant')
+  })
+
+  it('refuses a caller with neither a chat nor a precheck grant', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
+    vi.stubEnv('ORCA_BOT_PRECHECK_GRANT', '')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only calls call, and this one must not be reached.
+    const client = {
+      call: async () => {
+        throw new Error('orca slack called the host with no identity')
+      }
+    } as unknown as Parameters<(typeof SLACK_HANDLERS)['slack read']>[0]['client']
+    await expect(
+      SLACK_HANDLERS['slack read']({
+        flags: new Map([['ref', SLACK_REF]]),
+        client,
+        cwd: tmpdir(),
+        json: false
+      })
+    ).rejects.toMatchObject({ code: 'not_a_bot_session' })
+  })
+
   it.each([
     [
       'an older cloud without a reason',
