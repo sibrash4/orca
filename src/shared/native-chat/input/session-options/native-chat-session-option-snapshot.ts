@@ -37,9 +37,23 @@ function choiceWithCurrent(
 function settableState(args: {
   mode: NativeChatSessionOptionMode
   liveTransport: NativeChatLiveOptionTransport
-  apply: { launchArgs?: unknown; composedIntoModel?: true; midSession?: CatalogMidSessionApply }
+  apply: {
+    launchArgs?: unknown
+    composedIntoModel?: true
+    launchOnly?: true
+    midSession?: CatalogMidSessionApply
+  }
   composedModelApply?: { midSession?: CatalogMidSessionApply }
 }): Pick<SessionOptionDescriptor, 'settable' | 'disabledReason'> {
+  if (args.apply.launchOnly) {
+    return args.mode === 'draft' && args.apply.launchArgs
+      ? { settable: true }
+      : {
+          settable: false,
+          disabledReason:
+            args.mode === 'draft' ? 'available-after-session-start' : 'set-when-session-starts'
+        }
+  }
   if (args.mode === 'draft') {
     return args.apply.launchArgs || args.apply.composedIntoModel
       ? { settable: true }

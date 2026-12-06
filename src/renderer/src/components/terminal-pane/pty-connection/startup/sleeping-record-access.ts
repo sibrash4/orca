@@ -20,8 +20,10 @@ import { mainRunsPaneStart } from '../spawn/main-starts-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 import { installCommandInferredPaneAgent } from '../agent-identity/command-inferred-pane-agent'
+import { rememberLaunchPromptCacheTtl } from '../../../../../../shared/agent-launch/startup/claude-prompt-cache-ttl'
 
 export function installSleepingRecordAccess(session: ConnectPanePtySession): void {
+  rememberLaunchPromptCacheTtl(session.deps.tabId, session.cacheKey, session.paneStartup)
   session.getSleepingRecordForPane = (
     state: ReturnType<typeof useAppStore.getState>
   ): { paneKey: string; record: SleepingAgentSessionRecord } | null => {

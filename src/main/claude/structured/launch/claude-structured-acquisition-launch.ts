@@ -16,6 +16,7 @@ import {
   claudeStructuredSpawnOptions,
   type ClaudeStructuredSpawnOptions
 } from './claude-structured-spawn-options'
+import { claudePromptCacheTtlEnv } from '../../../../shared/agent-launch/startup/claude-prompt-cache-ttl'
 import {
   cancelClaudeAcquisitionAttempt,
   type ClaudeAcquisitionAttempt,
@@ -127,6 +128,7 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     })
     return {
       ...launch,
+      env: { ...launch.env, ...claudePromptCacheTtlEnv(input.options?.promptCacheTtl) },
       options: sdkOptions,
       savedOptions: { ...savedOptions, cliFlag: launch.cliFlag, flagSettingsControl }
     }

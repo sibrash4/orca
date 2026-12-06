@@ -27,6 +27,10 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   mediumShort: 'Med',
   xhighShort: 'XHigh',
   fast: 'Fast',
+  cache: 'Cache',
+  automatic: 'Automatic',
+  fiveMinutes: '5 minutes',
+  oneHour: '1 hour',
   noEffortLevels: 'No effort levels',
   notSet: 'Not set',
   toggleOption: 'Toggle {{value0}}',
@@ -103,6 +107,8 @@ export function nativeChatSessionOptionLabel(
       return say('effort')
     case 'fastMode':
       return say('fastMode')
+    case 'promptCacheTtl':
+      return say('cache')
     case 'serviceTier':
       return say('speed')
     case 'thinking':
@@ -120,6 +126,17 @@ export function nativeChatSessionChoiceLabel(
   // `default` is only Standard inside a speed choice; other selects may use the value.
   if (optionId === 'serviceTier' && choice.value === 'default') {
     return say('standard')
+  }
+  if (optionId === 'promptCacheTtl') {
+    if (choice.value === 'auto') {
+      return say('automatic')
+    }
+    if (choice.value === '5m') {
+      return say('fiveMinutes')
+    }
+    if (choice.value === '1h') {
+      return say('oneHour')
+    }
   }
   const id = levelId(LEVEL_IDS, choice.value)
   return id ? say(id) : choice.label

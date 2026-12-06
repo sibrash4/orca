@@ -1,5 +1,9 @@
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  claudePromptCacheTtlMs,
+  rememberedClaudePromptCacheTtl
+} from '../../../../../../shared/agent-launch/startup/claude-prompt-cache-ttl'
 
 export type PromptCacheCountdownSelection = {
   startedAt: number
@@ -11,15 +15,27 @@ function getCacheTimerTabId(key: string): string | null {
   return separator > 0 ? key.slice(0, separator) : null
 }
 
-export function getMostUrgentPromptCacheStartedAt(
+/** The lifetime this pane's launch chose, or the global countdown when that launch left it unset. */
+export function promptCacheTtlMsForPane(paneKey: string, fallbackMs: number): number {
+  const tabId = getCacheTimerTabId(paneKey)
+  return claudePromptCacheTtlMs(
+    rememberedClaudePromptCacheTtl(paneKey) ??
+      (tabId ? rememberedClaudePromptCacheTtl(tabId) : undefined),
+    fallbackMs
+  )
+}
+
+/** Soonest expiry across panes that may have different lifetimes, not the oldest start. */
+export function getMostUrgentPromptCacheCountdown(
   tabs: readonly Pick<TerminalTab, 'id'>[] | undefined,
-  cacheTimerByKey: Record<string, number | null>
-): number | null {
+  cacheTimerByKey: Record<string, number | null>,
+  ttlMsForKey: (key: string) => number
+): PromptCacheCountdownSelection | null {
   if (!tabs || tabs.length === 0) {
     return null
   }
   const tabIds = new Set(tabs.map((tab) => tab.id))
-  let oldest: number | null = null
+  let urgent: PromptCacheCountdownSelection | null = null
   for (const [key, startedAt] of Object.entries(cacheTimerByKey)) {
     if (startedAt == null) {
       continue
@@ -28,11 +44,15 @@ export function getMostUrgentPromptCacheStartedAt(
     if (!tabId || !tabIds.has(tabId)) {
       continue
     }
-    if (oldest === null || startedAt < oldest) {
-      oldest = startedAt
+    const ttlMs = ttlMsForKey(key)
+    if (ttlMs <= 0) {
+      continue
+    }
+    if (urgent === null || startedAt + ttlMs < urgent.startedAt + urgent.ttlMs) {
+      urgent = { startedAt, ttlMs }
     }
   }
-  return oldest
+  return urgent
 }
 
 export function getPromptCacheCountdownForPane(

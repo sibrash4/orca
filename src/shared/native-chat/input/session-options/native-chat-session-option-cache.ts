@@ -9,6 +9,7 @@ import {
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
 import { nativeChatOptionsWithoutModel } from './native-chat-session-option-values-without-model'
+import { rememberClaudePromptCacheTtl } from '../../../agent-launch/startup/claude-prompt-cache-ttl'
 
 const sessionOptionCache = new Map<string, NativeChatSessionOptionRecord>()
 
@@ -56,5 +57,6 @@ export function seedNativeChatAppliedSessionOptions(
   } else {
     return
   }
+  rememberClaudePromptCacheTtl(scopeKey, modelValues.promptCacheTtl?.value)
   writeNativeChatSessionOptionCache(scopeKey, record)
 }

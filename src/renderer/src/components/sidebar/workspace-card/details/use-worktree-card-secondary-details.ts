@@ -243,9 +243,9 @@ export function useWorktreeCardSecondaryDetails({
       bot: metaBot
     })
   const hasPorts = showPorts && workspacePorts.length > 0
-  const cacheStartedAt = usePromptCacheCountdownStartedAt(worktree.id, showAggregateCacheTimer)
-  // Reuse subscribed card settings to avoid another per-card listener on every store write.
-  const cacheTtlMs = showAggregateCacheTimer ? (settings?.promptCacheTtlMs ?? 0) : 0
+  const cacheCountdown = usePromptCacheCountdownStartedAt(worktree.id, showAggregateCacheTimer)
+  const cacheStartedAt = cacheCountdown?.startedAt ?? null
+  const cacheTtlMs = cacheCountdown?.ttlMs ?? 0
 
   return {
     showUnreadEmphasis,

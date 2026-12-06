@@ -14,6 +14,7 @@ import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-def
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import { claudePromptCacheTtlEnv } from './claude-prompt-cache-ttl'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -188,10 +189,24 @@ export function resolveAgentLaunchCommand(args: {
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
-      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
-      : {})
+    ...launchStartupEnv(
+      args.agent,
+      args.sessionOptions?.promptCacheTtl,
+      args.suppressStartupUpdatePrompt
+    )
   }
+}
+
+function launchStartupEnv(
+  agent: TuiAgent,
+  promptCacheTtl: SessionOptionValue | undefined,
+  suppressStartupUpdatePrompt: boolean | undefined
+): { startupEnv: Record<string, string> } | Record<string, never> {
+  const startupEnv = {
+    ...(suppressStartupUpdatePrompt ? STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[agent] : {}),
+    ...(agent === 'claude' ? claudePromptCacheTtlEnv(promptCacheTtl) : {})
+  }
+  return Object.keys(startupEnv).length > 0 ? { startupEnv } : {}
 }
 
 /** The resolved `--model <id>` (or `--model=<id>`) tokens, without any other launch option. */

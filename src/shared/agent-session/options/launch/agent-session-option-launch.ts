@@ -218,7 +218,7 @@ function resolveModelOptionLaunch(
       continue
     }
     // Why: options belong to the picked model and may be invalid for the user's model.
-    if (!option.apply.launchArgs || modelOverridden) {
+    if (!option.apply.launchArgs || (modelOverridden && !option.apply.modelIndependent)) {
       continue
     }
     const settings = option.apply.cli?.find((form) => form.kind === 'settings')
@@ -259,6 +259,7 @@ function launchModelValues(
         return [[option.id, explicitValue]]
       }
       const launchDefault =
+        !option.apply.omitLaunchDefault &&
         !option.apply.cli?.some((form) => form.kind === 'settings') &&
         !(option.kind.type === 'select' && option.kind.choices.length === 0)
       return model && includeCatalogDefaults && launchDefault

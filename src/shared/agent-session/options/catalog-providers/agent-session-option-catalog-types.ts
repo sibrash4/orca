@@ -26,6 +26,12 @@ export type CatalogOptionApply = {
   /** Removes conflicting free-form args, or detects when to omit the pick from launch args and the record. */
   removeAgentArgs?: (tokens: readonly string[]) => string[]
   composedIntoModel?: true
+  /** The catalog default is not what a launch should send. The provider keeps its own value until the user picks one. */
+  omitLaunchDefault?: true
+  /** Still applies, and stays selected, when free-form args or a model change replace the model. */
+  modelIndependent?: true
+  /** Chosen at launch only. A running session cannot change it. */
+  launchOnly?: true
   midSession?: CatalogMidSessionApply
 }
 

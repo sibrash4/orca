@@ -24,8 +24,8 @@ export function AgentCacheTimerSection({
     <SettingsGroup
       title={t('auto.components.settings.AgentCacheTimerSection.915265188a', 'Prompt cache timer')}
       description={t(
-        'auto.components.settings.AgentCacheTimerSection.fe590653c1',
-        'Claude caches your conversation to reduce costs. When idle too long the cache expires and the next message resends full context at higher cost. This shows a countdown so you know when to resume.'
+        'auto.components.settings.AgentCacheTimerSection.sessionLifetime',
+        'Claude caches your conversation to reduce cost. The countdown uses the lifetime chosen for that session. When a session leaves cache on Automatic, it uses the duration below. That duration does not change the lifetime Claude uses.'
       )}
     >
       <SearchableSetting
@@ -75,8 +75,8 @@ export function AgentCacheTimerSection({
         <SearchableSetting
           title={t('auto.components.settings.AgentCacheTimerSection.eec81ddfee', 'Timer duration')}
           description={t(
-            'auto.components.settings.AgentCacheTimerSection.80c454e8a6',
-            "Match this to your provider's cache TTL."
+            'auto.components.settings.AgentCacheTimerSection.durationFallback',
+            'Countdown when a session did not choose its own cache lifetime.'
           )}
           keywords={['cache', 'timer', 'duration', 'ttl']}
           className="flex items-center justify-between gap-4 py-3 pl-7"
@@ -87,8 +87,8 @@ export function AgentCacheTimerSection({
             </Label>
             <p className="text-xs text-muted-foreground">
               {t(
-                'auto.components.settings.AgentCacheTimerSection.8b9e202e0a',
-                "Match this to your provider's cache TTL. The default is 5 minutes."
+                'auto.components.settings.AgentCacheTimerSection.durationFallbackDetail',
+                'Used when a session leaves cache on Automatic, or its lifetime is unknown. It does not change the lifetime Claude uses. The default is 5 minutes.'
               )}
             </p>
           </div>

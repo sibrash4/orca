@@ -5,32 +5,30 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { useShallow } from 'zustand/react/shallow'
 import { usePromptCacheCountdownNow } from './prompt-cache-countdown-clock'
 import {
-  getMostUrgentPromptCacheStartedAt,
+  getMostUrgentPromptCacheCountdown,
   getPromptCacheCountdownForPane,
+  promptCacheTtlMsForPane,
   type PromptCacheCountdownSelection
 } from './prompt-cache-timer-selection'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Resolve the soonest-expiring Claude cache once for both row visibility and countdown rendering. */
-export function usePromptCacheCountdownStartedAt(worktreeId: string, active = true): number | null {
-  const [enabled, ttlMs, startedAt] = useAppStore(
+export function usePromptCacheCountdownStartedAt(
+  worktreeId: string,
+  active = true
+): PromptCacheCountdownSelection | null {
+  return useAppStore(
     useShallow((s) => {
-      if (!active) {
-        return [false, 0, null] as const
+      if (!active || !(s.settings?.promptCacheTimerEnabled ?? false)) {
+        return null
       }
-      const enabled = s.settings?.promptCacheTimerEnabled ?? false
-      const ttlMs = s.settings?.promptCacheTtlMs ?? 0
-      if (!enabled || ttlMs <= 0) {
-        return [enabled, ttlMs, null] as const
-      }
-      return [
-        enabled,
-        ttlMs,
-        getMostUrgentPromptCacheStartedAt(s.tabsByWorktree[worktreeId], s.cacheTimerByKey)
-      ] as const
+      return getMostUrgentPromptCacheCountdown(
+        s.tabsByWorktree[worktreeId],
+        s.cacheTimerByKey,
+        (key) => promptCacheTtlMsForPane(key, s.settings?.promptCacheTtlMs ?? 0)
+      )
     })
   )
-  return enabled && ttlMs > 0 && startedAt != null ? startedAt : null
 }
 
 export function usePromptCacheCountdownForPane(
@@ -45,7 +43,7 @@ export function usePromptCacheCountdownForPane(
       return getPromptCacheCountdownForPane(
         paneKey,
         s.cacheTimerByKey,
-        s.settings?.promptCacheTtlMs ?? 0
+        promptCacheTtlMsForPane(paneKey, s.settings?.promptCacheTtlMs ?? 0)
       )
     })
   )

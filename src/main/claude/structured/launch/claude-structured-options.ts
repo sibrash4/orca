@@ -26,7 +26,7 @@ export function claudeEffortLevel(value: string) {
   return value === 'ultracode' ? 'xhigh' : EFFORT_LEVELS.find((level) => level === value)
 }
 
-const OPTION_ORDER = ['model', 'effort', 'fastMode'] as const
+const OPTION_ORDER = ['model', 'effort', 'fastMode', 'promptCacheTtl'] as const
 
 /** A fallback approval mode is dropped only by reopening for a newly picked model (only an approved plan
  *  changes the live mode). Compares with what Orca itself launched, so the reopened child never matches again. */
@@ -63,7 +63,13 @@ export function restoredClaudeStructuredSessionOptions(
   )
 }
 
-const CLAUDE_STRUCTURED_OPTION_KEYS = new Set(['model', 'effort', 'fastMode', 'interactionMode'])
+const CLAUDE_STRUCTURED_OPTION_KEYS = new Set([
+  'model',
+  'effort',
+  'fastMode',
+  'promptCacheTtl',
+  'interactionMode'
+])
 
 export function isClaudeStructuredOptionKey(key: string): boolean {
   return CLAUDE_STRUCTURED_OPTION_KEYS.has(key)
@@ -140,6 +146,16 @@ export async function setClaudeStructuredOption(
   input: { key: string; value: string },
   timeoutMs: number | undefined
 ): Promise<Readonly<Record<string, string>>> {
+  // The running process already took its lifetime from the environment at spawn.
+  if (input.key === 'promptCacheTtl') {
+    if (input.value !== 'auto' && input.value !== '5m' && input.value !== '1h') {
+      throw new AgentSessionOptionRejectedError(
+        'claude prompt cache lifetime must be automatic, 5 minutes, or 1 hour'
+      )
+    }
+    session.options.set(input.key, input.value)
+    return Object.fromEntries(session.options)
+  }
   const fastMode =
     input.key === 'fastMode'
       ? decodeStructuredAgentSessionOptionValue('fastMode', input.value)

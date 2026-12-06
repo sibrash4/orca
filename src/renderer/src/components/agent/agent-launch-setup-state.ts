@@ -140,7 +140,7 @@ export function usePickedAgentModel(
   )
 }
 
-/** "Opus 5.5 · Med · Fast": the model, level and speed a launch with this draft uses. */
+/** "Opus 5.5 · Med · 1 hour · Fast": the model, level, cache lifetime and speed a launch uses. */
 export function agentLaunchSetupSummary(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
@@ -180,6 +180,9 @@ export function agentLaunchSetupSummary(
   const speed = state.optionRows.find(
     (row) => row.id === 'fastMode' || row.id === 'serviceTier'
   )?.kind
+  const cache = state.optionRows.find((row) => row.id === 'promptCacheTtl')
+  const cacheKind = cache?.kind.type === 'select' ? cache.kind : undefined
+  const cacheChoice = cacheKind?.choices.find((choice) => choice.value === cacheKind.currentValue)
   const fast =
     speed?.type === 'boolean'
       ? speed.currentValue
@@ -194,6 +197,9 @@ export function agentLaunchSetupSummary(
     levelChoice.value !== 'arguments' &&
     levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
       ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
+      : undefined,
+    cache && cacheChoice && cacheChoice.value !== 'auto'
+      ? nativeChatSessionChoiceShortLabel(cacheChoice, say, cache.id)
       : undefined,
     fast ? say('fast') : undefined
   ].filter((part): part is string => Boolean(part))

@@ -64,6 +64,7 @@ export function createClaudeCatalogOptions(args: {
   )
   return [
     ...(effortChoices.length > 0 ? [claudeEffortWithChoices(effortChoices)] : []),
+    CLAUDE_PROMPT_CACHE,
     ...(args.supportsFastMode ? [CLAUDE_FAST_MODE] : [])
   ]
 }
@@ -81,6 +82,30 @@ function parseClaudeCatalogModels(stdout: string): CatalogModel[] {
       })
     }
   })
+}
+
+// Empty argv: a --settings flag would replace Fast mode's settings object. The lifetime rides
+// CLAUDE_CODE_PROMPT_CACHE_TTL instead, and only when the user picks 5m or 1h.
+const CLAUDE_PROMPT_CACHE: CatalogOption = {
+  id: 'promptCacheTtl',
+  label: 'Cache',
+  category: 'mode',
+  kind: {
+    type: 'select',
+    choices: [
+      { value: 'auto', label: 'Automatic' },
+      { value: '5m', label: '5 minutes' },
+      { value: '1h', label: '1 hour' }
+    ],
+    defaultValue: 'auto',
+    defaultIsCliDefault: true
+  },
+  apply: {
+    omitLaunchDefault: true,
+    modelIndependent: true,
+    launchOnly: true,
+    launchArgs: () => []
+  }
 }
 
 const CLAUDE_FAST_MODE: CatalogOption = {
@@ -106,26 +131,26 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       id: 'fable',
       label: 'Fable',
       description: 'Most capable for the hardest, longest-running tasks',
-      options: [claudeEffort(true)]
+      options: [claudeEffort(true), CLAUDE_PROMPT_CACHE]
     },
     {
       id: 'opus',
       label: 'Opus',
       description: 'Best for everyday, complex tasks',
-      options: [claudeEffort(true), CLAUDE_FAST_MODE]
+      options: [claudeEffort(true), CLAUDE_PROMPT_CACHE, CLAUDE_FAST_MODE]
     },
     {
       id: 'sonnet',
       label: 'Sonnet',
       description: 'Efficient for routine tasks',
       isDefault: true,
-      options: [claudeEffort(true)]
+      options: [claudeEffort(true), CLAUDE_PROMPT_CACHE]
     },
     {
       id: 'haiku',
       label: 'Haiku',
       description: 'Fastest for quick answers',
-      options: []
+      options: [CLAUDE_PROMPT_CACHE]
     }
   ],
   modelApply: {
@@ -148,7 +173,7 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       detectAgentInteraction: 'claude-model-switch-confirmation'
     }
   },
-  unknownModelOptions: [claudeEffort(true), CLAUDE_FAST_MODE],
+  unknownModelOptions: [claudeEffort(true), CLAUDE_PROMPT_CACHE, CLAUDE_FAST_MODE],
   listModels: {
     command: `echo '${CLAUDE_MODEL_LIST_STDIN.trim()}' | claude ${CLAUDE_MODEL_LIST_ARGS.join(' ')}`,
     parse: parseClaudeCatalogModels
