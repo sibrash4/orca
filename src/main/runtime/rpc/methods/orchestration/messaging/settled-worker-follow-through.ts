@@ -20,6 +20,7 @@ import { readStructuredAgentSessionRecord } from '../../../../orchestration/term
 import { createHash } from 'node:crypto'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { releaseQueuedItemMail, queuedItemNumber } from './queued-item-send'
 import {
   planWorkerFollowUp,
   startWorkerFollowUp,
@@ -40,6 +41,7 @@ export function followThroughWorkerReport(
     return
   }
   captureReportedWorkerResumeSession(runtime, db, dispatchId)
+  releaseQueuedItemMail(db, dispatchId)
   continueUnreadWorkerMail(runtime, db, dispatchId)
 }
 
@@ -124,7 +126,8 @@ async function continueUnreadMail(
             message: receivesMailWhole(plan.latest.assignee_handle)
               ? CHAT_FOLLOW_UP_TASK
               : FOLLOW_UP_TASK,
-            takesMailOf: dispatchId
+            takesMailOf: dispatchId,
+            forItem: queuedItemNumber(first.payload)
           })
         : plan
   } catch (error) {
