@@ -54,6 +54,9 @@ it('keeps one passive sender row per accepted question or handoff across replay 
   const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
   const from = `orca_session_id:${HOST_TEST_SESSION}`
   const to = `orca_session_id:${recipient}`
+  const lease = chat.store.getRecord(HOST_TEST_SESSION)?.lease
+  const sessionSpawnToken =
+    lease?.reservedSpawnToken ?? lease?.ownerProcess?.spawnToken ?? undefined
   const send = (requestId: string, params: Record<string, unknown>) =>
     dispatcher.dispatch({
       id: requestId,
@@ -62,7 +65,10 @@ it('keeps one passive sender row per accepted question or handoff across replay 
       params,
       orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
       orchestrationRequestId: requestId,
-      orchestrationCompatibilityEvidence: { agentSessionId: HOST_TEST_SESSION }
+      orchestrationCompatibilityEvidence: {
+        agentSessionId: HOST_TEST_SESSION,
+        ...(sessionSpawnToken ? { sessionSpawnToken } : {})
+      }
     })
   const question = {
     from,

@@ -5,13 +5,19 @@ import { hasStructuredSessionMarker } from '../../shared/agent-launch/environmen
 import {
   CALLER_IDENTITY_ENV,
   ORCA_ACP_DIRECT_MCP_AGENT_ENV,
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
+  readInjectedAgentSessionId,
   SHARED_TOOL_PROCESS_BOT_FIELD,
   SHARED_TOOL_PROCESS_CLI_ENV,
   SHARED_TOOL_PROCESS_SESSION_FILES,
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  ORCHESTRATION_SESSION_CALLER_ERROR_CODES,
+  SESSION_TOOL_CALLER_ENDED_MESSAGE
+} from '../../shared/orchestration/orchestration-session-caller-codes'
 import type { RuntimeClient } from './client'
 import { resolveHermesActiveProfileHome } from '../../shared/hermes/hermes-active-profile-home'
 import { RuntimeClientError } from './connection/types'
@@ -253,8 +259,8 @@ export async function adoptSessionToolCaller(
   const caller = isRecord(answer) && isRecord(answer.env) ? answer.env : null
   if (!caller) {
     throw new RuntimeClientError(
-      'session_tool_caller_ended',
-      "This command's chat process has ended in Orca (the chat closed or restarted, or Orca did), so it ran nothing. Run it again from the chat."
+      ORCHESTRATION_SESSION_CALLER_ERROR_CODES.toolCallerEnded,
+      SESSION_TOOL_CALLER_ENDED_MESSAGE
     )
   }
   for (const key of CALLER_IDENTITY_ENV) {
@@ -263,4 +269,32 @@ export async function adoptSessionToolCaller(
       env[key] = value
     }
   }
+}
+
+const ORCHESTRATION_MAIL_COMMANDS = new Set(['send', 'reply'])
+
+/** send/reply must not claim a chat from a bare session id. A missing tool token is the same refusal
+ *  as an invalid one, unless this process holds the spawn token its launch sealed in. */
+export function refuseUnprovenOrchestrationSessionClaim(
+  commandPath: readonly string[],
+  env: NodeJS.ProcessEnv
+): void {
+  if (
+    commandPath.length !== 2 ||
+    commandPath[0] !== 'orchestration' ||
+    !ORCHESTRATION_MAIL_COMMANDS.has(commandPath[1] ?? '') ||
+    !readInjectedAgentSessionId(env)
+  ) {
+    return
+  }
+  if (
+    env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]?.trim() ||
+    env[ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]?.trim()
+  ) {
+    return
+  }
+  throw new RuntimeClientError(
+    ORCHESTRATION_SESSION_CALLER_ERROR_CODES.toolCallerEnded,
+    SESSION_TOOL_CALLER_ENDED_MESSAGE
+  )
 }

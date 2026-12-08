@@ -2,7 +2,10 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { adoptSessionToolCaller } from './session-tool-caller'
+import {
+  adoptSessionToolCaller,
+  refuseUnprovenOrchestrationSessionClaim
+} from './session-tool-caller'
 
 // A shared tool process keeps the identity of whichever chat started it.
 const inherited = () => ({
@@ -10,6 +13,47 @@ const inherited = () => ({
   ORCA_AGENT_SESSION_ID: 'chat-a',
   ORCA_TERMINAL_HANDLE: 'term_a',
   ORCA_BOT_TOOLS_TOKEN: 'bot-a-secret'
+})
+
+const CHAT = '4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37'
+
+describe('refuseUnprovenOrchestrationSessionClaim', () => {
+  it('refuses send and reply that name a chat without a tool token or spawn token', () => {
+    const env = { ORCA_AGENT_SESSION_ID: CHAT }
+    for (const command of ['send', 'reply'] as const) {
+      expect(() =>
+        refuseUnprovenOrchestrationSessionClaim(['orchestration', command], env)
+      ).toThrowError(
+        expect.objectContaining({
+          code: 'session_tool_caller_ended',
+          message:
+            "This command's chat process has ended in Orca (the chat closed or restarted, or Orca did), so it ran nothing. Run it again from the chat."
+        })
+      )
+    }
+  })
+
+  it('allows a chat that holds either proof, and commands that do not send mail', () => {
+    const env = { ORCA_AGENT_SESSION_ID: CHAT }
+    expect(() =>
+      refuseUnprovenOrchestrationSessionClaim(['orchestration', 'send'], {
+        ...env,
+        ORCA_AGENT_SESSION_SPAWN_TOKEN: 'spawn-1'
+      })
+    ).not.toThrow()
+    expect(() =>
+      refuseUnprovenOrchestrationSessionClaim(['orchestration', 'reply'], {
+        ...env,
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'token-1'
+      })
+    ).not.toThrow()
+    expect(() =>
+      refuseUnprovenOrchestrationSessionClaim(['orchestration', 'inbox'], env)
+    ).not.toThrow()
+    expect(() =>
+      refuseUnprovenOrchestrationSessionClaim(['orchestration', 'send'], {})
+    ).not.toThrow()
+  })
 })
 
 describe('adoptSessionToolCaller', () => {

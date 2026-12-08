@@ -28,6 +28,7 @@ import { refuseConflictingSessionCallerFlags } from './orchestration/identity/se
 import {
   adoptSessionToolCaller,
   isInertAntigravityMcpConnect,
+  refuseUnprovenOrchestrationSessionClaim,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
 import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
@@ -127,6 +128,7 @@ export async function runCliMain(
         token
       )
     )
+    refuseUnprovenOrchestrationSessionClaim(parsed.commandPath, process.env)
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')

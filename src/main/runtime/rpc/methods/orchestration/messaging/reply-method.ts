@@ -18,6 +18,7 @@ import {
 import { exposeMessage } from './mailbox-message-receipt'
 import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
+import { stampAttestedSender } from '../../../../orchestration/db/messages/message-orca-provenance'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
@@ -194,6 +195,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
+      const answerPayload = botAnswerPayload(db, original, answerTurn !== null)
       const stored = db.insertMessage({
         from: replyFrom,
         senderDispatchId,
@@ -204,7 +206,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         replyTo: original.id,
         runId: recipient.runId,
         // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null)
+        payload: sessionCallerOf(orchestrationCaller)?.toolAttested
+          ? stampAttestedSender(answerPayload)
+          : answerPayload
       })
       db.markAsRead([original.id], { kind: 'reply' })
       return stored

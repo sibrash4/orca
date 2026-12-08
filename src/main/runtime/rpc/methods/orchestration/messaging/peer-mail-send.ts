@@ -22,6 +22,7 @@ import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
+import { withProvenSendPayload } from '../../../../orchestration/db/messages/message-orca-provenance'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
@@ -162,7 +163,13 @@ export function withPeerMailSend<R>(
   return async (params, ctx) => {
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
-      return await send(params, ctx)
+      return await send(
+        withProvenSendPayload(
+          params,
+          sessionCallerOf(ctx.orchestrationCaller)?.toolAttested === true
+        ),
+        ctx
+      )
     }
     const attested = ctx.orchestrationCompatibilityCallerAuthority
     if (onClient !== undefined) {
@@ -176,7 +183,13 @@ export function withPeerMailSend<R>(
       })
     }
     if (on === undefined) {
-      return await send(params, ctx)
+      return await send(
+        withProvenSendPayload(
+          params,
+          sessionCallerOf(ctx.orchestrationCaller)?.toolAttested === true
+        ),
+        ctx
+      )
     }
     return await sendPeerMail({
       params: { ...params, on },

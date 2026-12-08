@@ -23,6 +23,8 @@ export type OrchestrationSessionCaller = OrchestrationCallerIdentity &
     sessionId: OrcaSessionId
     /** Where the session runs, from its record; `worker-start --worktree current` places here. */
     workspaceId: string
+    /** send/reply proved this live chat with its tool token or spawn token. */
+    toolAttested?: true
   }>
 
 /** A paired Orca acting as the coordinator of its Run here, as its authenticated frame names it.

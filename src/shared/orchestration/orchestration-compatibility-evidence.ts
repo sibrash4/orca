@@ -26,12 +26,19 @@ export type OrchestrationCompatibilityEvidence = {
   paneKey?: string
   launchToken?: string
   host?: OrchestrationCompatibilityHostStamp
-  /** Injected Orca session identity is authoritative when present; dispatch resolves it and validates any declared handle against it. */
+  /** Injected Orca session identity is authoritative when present; dispatch resolves it and validates any declared handle against it.
+   *  send/reply of a live chat also requires sessionToolToken or sessionSpawnToken. */
   agentSessionId?: string
+  /** Traded for the chat's identity by a shared tool process. Secret. */
+  sessionToolToken?: string
+  /** The sealed child's spawn token, which only that process's environment holds. Secret. */
+  sessionSpawnToken?: string
 }
 
 const SECRET_KEYS = new Set([
   'launchToken',
+  'sessionToolToken',
+  'sessionSpawnToken',
   'connectionIncarnation',
   'attachmentId',
   'compatibilityEvidence',

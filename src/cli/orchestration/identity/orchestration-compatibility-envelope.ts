@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+  readInjectedAgentSessionId
+} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 import {
   BOT_ITEM_READ_METHOD_NAMES,
@@ -14,9 +18,33 @@ export function createOrchestrationCompatibilityEnvelope(
   const evidence = readOrchestrationCompatibilityEvidence(env)
   // Only local environment session ids can identify a session on this host.
   const agentSessionId = readInjectedAgentSessionId(env)
+  const proof = agentSessionId ? sessionCallerProof(env) : {}
   return {
     compatibilityInvocationId: randomUUID(),
-    orchestrationCompatibilityEvidence: agentSessionId ? { ...evidence, agentSessionId } : evidence
+    orchestrationCompatibilityEvidence:
+      agentSessionId || Object.keys(proof).length > 0
+        ? { ...evidence, ...(agentSessionId ? { agentSessionId } : {}), ...proof }
+        : evidence
+  }
+}
+
+const PROOF_MAX = 4_096
+
+function boundedSecret(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed && trimmed.length <= PROOF_MAX ? trimmed : undefined
+}
+
+/** Secrets that prove a send/reply came from the chat's own process, never from a named session id. */
+function sessionCallerProof(env: NodeJS.ProcessEnv): {
+  sessionToolToken?: string
+  sessionSpawnToken?: string
+} {
+  const sessionToolToken = boundedSecret(env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV])
+  const sessionSpawnToken = boundedSecret(env[ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
+  return {
+    ...(sessionToolToken ? { sessionToolToken } : {}),
+    ...(sessionSpawnToken ? { sessionSpawnToken } : {})
   }
 }
 
@@ -59,8 +87,12 @@ export class OrchestrationRequestEvidence {
 
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
-    const { agentSessionId: _session, ...shell } =
-      this.orchestration.orchestrationCompatibilityEvidence ?? {}
+    const {
+      agentSessionId: _session,
+      sessionToolToken: _tool,
+      sessionSpawnToken: _spawn,
+      ...shell
+    } = this.orchestration.orchestrationCompatibilityEvidence ?? {}
     this.remoteRead = {
       ...this.orchestration,
       orchestrationCompatibilityEvidence: Object.keys(shell).length > 0 ? shell : undefined

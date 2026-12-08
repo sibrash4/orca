@@ -183,14 +183,25 @@ export function orchestrationRequest(
     sessionId?: string
     requestId?: string
     evidence?: OrchestrationCompatibilityEvidence
+    /** send/reply of a live chat is refused without a proof. Set to exercise that refusal. */
+    unproven?: boolean
   } = {}
 ): RpcRequest {
   requestCounter += 1
   const requestId = options.requestId ?? `req-${requestCounter}`
+  const proves =
+    options.sessionId !== undefined &&
+    !options.unproven &&
+    (method === 'orchestration.send' || method === 'orchestration.reply')
   const evidence =
     options.sessionId === undefined
       ? options.evidence
-      : { ...options.evidence, agentSessionId: options.sessionId }
+      : {
+          ...options.evidence,
+          agentSessionId: options.sessionId,
+          // The harness lease's reserved spawn token (agentSessionLeaseFixture).
+          ...(proves ? { sessionSpawnToken: 'spawn-owner' } : {})
+        }
   return {
     id: `rpc-${requestCounter}`,
     authToken: 'test',

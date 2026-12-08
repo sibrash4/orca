@@ -1,6 +1,6 @@
 /** Resolve session identity before params, compatibility, receipts and dispatch branching; ids identify same-user callers, not credentials.
  * Refuse paired/SSH/WSL claims, provider ids that rotate on /clear, and non-live leases; a released (sleeping) one may act except as NEEDS_RUNNING_AGENT lists. Session identity overrides declarations and maps workers to minted handles/panes.
- * Without session evidence, a declared orca_session_id: may resolve a worker handle; a chat address alone identifies no caller. */
+ * Without session evidence, a declared orca_session_id: may resolve a worker handle; a chat address alone identifies no caller. A live chat's send or reply also needs the tool token or spawn token its own process holds. */
 import {
   agentSessionLeaseAdmitsWriter,
   agentSessionLeaseIsReleased
@@ -14,6 +14,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { proveSendReplyChat } from './send-reply-chat-proof'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type {
   OrchestrationEntryCaller,
@@ -130,10 +131,13 @@ export async function resolveOrchestrationSessionCaller(
   }
   const { sessionId, record } = await readActingSessionRecord(runtime, claimed, request.method)
   const db = runtime.getOrchestrationDb()
+  const party = resolveOrcaSessionParty(sessionId, db)
+  const toolAttested = proveSendReplyChat(request.method, sessionId, party, record, evidence)
   const caller: OrchestrationSessionCaller = Object.freeze({
-    ...resolveOrcaSessionParty(sessionId, db),
+    ...party,
     sessionId,
-    workspaceId: record.location.workspaceId
+    workspaceId: record.location.workspaceId,
+    ...(toolAttested ? { toolAttested: true as const } : {})
   })
   return {
     request: {

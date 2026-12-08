@@ -73,7 +73,11 @@ export function sealStructuredSessionChild(input: {
   return {
     env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
     envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
-    commandEnv: identity.commandEnv
+    // Codex shells keep only commandEnv under inherit=core, so the spawn token has to travel with it.
+    commandEnv: {
+      ...identity.commandEnv,
+      [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken
+    }
   }
 }
 
@@ -95,7 +99,11 @@ export async function sealStructuredSessionChildAsync(input: {
   return {
     env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
     envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
-    commandEnv: identity.commandEnv
+    // Codex shells keep only commandEnv under inherit=core, so the spawn token has to travel with it.
+    commandEnv: {
+      ...identity.commandEnv,
+      [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken
+    }
   }
 }
 
@@ -149,10 +157,10 @@ export function withoutCallerIdentity(
   env: Readonly<Record<string, string>>,
   envToDelete: readonly string[]
 ): { env: Record<string, string>; envToDelete: string[] } {
-  const kept = Object.fromEntries(
-    Object.entries(env).filter(([key]) => !CALLER_IDENTITY_ENV.includes(key))
-  )
-  return { env: kept, envToDelete: [...new Set([...envToDelete, ...CALLER_IDENTITY_ENV])] }
+  // The spawn token is the child's proof of identity; a shared process must not keep the first chat's.
+  const strip = new Set<string>([...CALLER_IDENTITY_ENV, ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
+  const kept = Object.fromEntries(Object.entries(env).filter(([key]) => !strip.has(key)))
+  return { env: kept, envToDelete: [...new Set([...envToDelete, ...strip])] }
 }
 
 /** A chat's seal with no caller, for a shared tool process that a non-chat spawn may start: it keeps
