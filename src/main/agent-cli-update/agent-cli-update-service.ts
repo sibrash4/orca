@@ -30,12 +30,10 @@ import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { plainUpdaterOutput } from './agent-cli-updater-output'
+import { agentCliUpdateFailureOutput } from './agent-cli-update-failure'
 import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
-import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/agent-cli-product-names'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
-import { englishTranslate } from '../../shared/i18n/english-translate'
-import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 export {
   announceAgentCliUpdatesFinished,
@@ -292,38 +290,20 @@ async function updateAgentCli(
     updated.realPath === updated.program
       ? updated.program
       : `${updated.program} (${updated.realPath})`
-  const reads = versionReadNote(agent, location, after, latest)
-  return { ok: false, output: [output, reads].filter(Boolean).join('\n\n'), command }
-}
-
-// In this host's UI language, as its notifications are; a headless host sends the English.
-function versionReadNote(
-  agent: AgentCliUpdateAgent,
-  location: string,
-  version: string | null,
-  latest: string | null
-): string {
-  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-  const product = AGENT_CLI_PRODUCT_NAMES[agent]
-  if (!version) {
-    return translate(
-      'agentCliUpdate.unreadAfterUpdate',
-      'Orca could not read the version of {{location}} after the update.',
-      { location }
-    )
+  return {
+    ok: false,
+    output: await agentCliUpdateFailureOutput({
+      agent,
+      output,
+      location,
+      version: after,
+      latest,
+      realPath: updated.realPath,
+      cwd: homedir(),
+      env: agentCliUpdaterEnvironment(agent, updated.env)
+    }),
+    command
   }
-  if (!latest) {
-    return translate(
-      'agentCliUpdate.readsVersion',
-      'Orca reads {{agent}} {{version}} from {{location}}.',
-      { agent: product, version, location }
-    )
-  }
-  return translate(
-    'agentCliUpdate.readsBehindLatest',
-    'Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.',
-    { agent: product, version, location, latest }
-  )
 }
 
 /** Joins an update of `agent` already running on this host. */

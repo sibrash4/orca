@@ -147,4 +147,39 @@ describe('runAgentCliUpdate', () => {
       current: ['claude']
     })
   })
+
+  it('shows the npm min-release-age error when that blocks an npm install', async () => {
+    found = '/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
+    onDisk = new Map([[found, '2.1.337']])
+    update = () => {}
+    latestAgentCliRelease.mockResolvedValue('2.1.339')
+    runProcess.mockImplementation(async (spec: { args?: readonly string[] }) => {
+      const args = spec.args ?? []
+      if (args.includes('@anthropic-ai/claude-code@2.1.339')) {
+        return {
+          code: 1,
+          stdout: '',
+          stderr: [
+            'npm error code ETARGET',
+            'npm error notarget No matching version found for @anthropic-ai/claude-code@2.1.339 with a date before 12/5/2026, 4:00:00 PM.',
+            'npm error notarget In most cases you or one of your dependencies are requesting',
+            "npm error notarget a package version that doesn't exist."
+          ].join('\n'),
+          timedOut: false
+        }
+      }
+      return {
+        code: 1,
+        stdout: 'Error: Failed to install update\n',
+        stderr: '',
+        timedOut: false
+      }
+    })
+
+    const failed = await runAgentCliUpdate('claude', {})
+
+    expect(failed.ok ? '' : failed.output.split('\n')[0]).toBe(
+      'npm error notarget No matching version found for @anthropic-ai/claude-code@2.1.339 with a date before 12/5/2026, 4:00:00 PM.'
+    )
+  })
 })
