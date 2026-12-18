@@ -212,7 +212,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             planFollowUp
           })
           const resolved = target instanceof Promise ? await target : target
-          if (resolved.kind === 'started') {
+          if (resolved.kind === 'started' || resolved.kind === 'queued') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
           }
           const deliverable = resolveDeliverableLocalDispatch(

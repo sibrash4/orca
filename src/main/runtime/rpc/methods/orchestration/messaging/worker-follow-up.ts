@@ -86,8 +86,9 @@ export function splitForItem<P extends { item?: string; files?: string[] }>(
   return { forItem, params: { ...params, item: undefined } }
 }
 
-/** `send --to dispatch: --item`: only a finished worker's follow-up takes work for an item; a working
- *  worker's report would answer for both. Refused before anything is sent. */
+/** `send --to dispatch: --item` when this computer cannot queue it: another computer, a dispatch that
+ *  is not a working worker, or a send that just claimed the follow-up. A working local worker is queued
+ *  instead, so its current report does not answer for both. */
 export function assertFollowUpForItem(forItem: string | undefined, followsUp: boolean): void {
   if (forItem !== undefined && !followsUp) {
     throw new OrchestrationError(

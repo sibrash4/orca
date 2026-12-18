@@ -403,7 +403,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       )
     ).rejects.toMatchObject({
       code: 'invalid_argument',
-      message: expect.stringContaining('--item gives a finished worker')
+      message: expect.stringContaining("Only a bot's own chat can give a working worker more work")
     })
     expect(db.getDispatchContextById(child.id)?.progress_note).toBeNull()
     expect(wakes).toEqual([])
