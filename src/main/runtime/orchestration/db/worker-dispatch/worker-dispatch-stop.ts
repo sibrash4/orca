@@ -10,6 +10,7 @@ import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user
 import type { OrchestrationDb } from '../orchestration-db'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
+import { releaseQueuedItemMail } from '../dispatch-context/queued-item-mail'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
 import {
   beginLifecycleWriteTransaction,
@@ -156,6 +157,7 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
     // Move helper mail received while the creator was stopping.
     this.closeQuestionsForDispatch(dispatchId)
     // Mail it never read stays for the next send, as a report would keep it.
+    releaseQueuedItemMail(this, dispatchId)
     markUnreadFollowUpMail(this, dispatchId)
     // Callers settle only after proving the process gone, so its terminal no longer pins the Run.
     releaseExitedWorkerTerminalInTransaction(this, dispatchId)

@@ -1,4 +1,3 @@
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
@@ -10,17 +9,15 @@ import {
   receivesMailWhole
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { FOLLOW_UP_MESSAGE_TYPES } from '../../../../orchestration/db/dispatch-context/worker-follow-up-plan'
-import {
-  peerCoordinatorAddress,
-  peerCoordinatorCaller,
-  type OrchestrationEntryCaller
-} from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
-import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { createHash } from 'node:crypto'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
-import { releaseQueuedItemMail, queuedItemNumber } from './queued-item-send'
+import { firstQueuedItemSend } from './queued-item-send'
+import { workerMailSenderCaller } from './worker-mail-sender-caller'
+import {
+  listSettledQueuedItemDispatches,
+  releaseQueuedItemMail
+} from '../../../../orchestration/db/dispatch-context/queued-item-mail'
 import {
   planWorkerFollowUp,
   startWorkerFollowUp,
@@ -41,7 +38,6 @@ export function followThroughWorkerReport(
     return
   }
   captureReportedWorkerResumeSession(runtime, db, dispatchId)
-  releaseQueuedItemMail(db, dispatchId)
   continueUnreadWorkerMail(runtime, db, dispatchId)
 }
 
@@ -74,7 +70,8 @@ async function continueUnreadMail(
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<void> {
-  const first = db.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])[0]
+  const unread = db.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])
+  const first = unread[0]
   if (!first) {
     clearFollowUpMail(db, dispatchId)
     return
@@ -116,18 +113,22 @@ async function continueUnreadMail(
   let outcome: WorkerFollowUpOutcome | undefined
   try {
     plan = planWorkerFollowUp(db, dispatchId, first.type)
+    // A held item send names the follow-up's item and question, and it starts as that send's sender.
+    const queued = firstQueuedItemSend(unread)
+    const starter = queued?.message ?? first
     outcome =
       plan?.kind === 'start'
         ? await startWorkerFollowUp({
-            ctx: { runtime, orchestrationCaller: senderCaller(db, first) },
+            ctx: { runtime, orchestrationCaller: workerMailSenderCaller(db, starter) },
             db,
             plan,
-            from: first.from_handle,
+            from: starter.from_handle,
             message: receivesMailWhole(plan.latest.assignee_handle)
               ? CHAT_FOLLOW_UP_TASK
               : FOLLOW_UP_TASK,
             takesMailOf: dispatchId,
-            forItem: queuedItemNumber(first.payload)
+            forItem: queued?.item,
+            forQuestion: queued?.question
           })
         : plan
   } catch (error) {
@@ -306,6 +307,12 @@ export function continueAllUnreadWorkerMail(
   db: OrchestrationDb
 ): void {
   try {
+    // Item sends held past a settlement that missed them become the mail it would have marked.
+    for (const dispatchId of listSettledQueuedItemDispatches(db)) {
+      if (releaseQueuedItemMail(db, dispatchId) > 0) {
+        markUnreadFollowUpMail(db, dispatchId)
+      }
+    }
     for (const dispatchId of listDispatchesWithFollowUpMail(db)) {
       continueUnreadWorkerMail(runtime, db, dispatchId)
     }
@@ -313,25 +320,4 @@ export function continueAllUnreadWorkerMail(
     // A database closed before this ran (shutdown, tests) has nothing left to continue.
     console.warn('[orchestration] restored worker mail was not scanned', error)
   }
-}
-
-/** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */
-function senderCaller(
-  db: OrchestrationDb,
-  message: { from_handle: string; run_id: string }
-): OrchestrationEntryCaller | undefined {
-  const peerRun = db.getPeerRun(message.run_id)
-  if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
-    return peerCoordinatorCaller(peerRun)
-  }
-  const from = message.from_handle
-  const sessionId = parseOrcaSessionAddress(from)
-  const record = sessionId ? readStructuredAgentSessionRecord(sessionId) : null
-  return sessionId && record
-    ? {
-        ...resolveOrcaSessionParty(sessionId, db),
-        sessionId,
-        workspaceId: record.location.workspaceId
-      }
-    : undefined
 }
